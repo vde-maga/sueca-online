@@ -1,5 +1,5 @@
 {
-  description = "Ambiente de desenvolvimento para Sueca Online (Go + React)";
+  description = "Ambiente de desenvolvimento para Sueca Online (Go, site embutido no binário)";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -13,7 +13,6 @@
       in
       {
         devShells.default = pkgs.mkShell {
-          # Pacotes necessários para a Fase 1 (Backend)
           buildInputs = with pkgs; [
             go          # Compilador e ferramentas Go
             gopls       # Language Server para o seu editor (VSCode/Neovim)

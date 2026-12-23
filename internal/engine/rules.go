@@ -1,78 +1,103 @@
 package engine
 
 import (
-    "errors"
-    "sueca-online/internal/models"
+	"errors"
+
+	"sueca-online/internal/models"
 )
 
 var (
-    ErrGameNotPlaying = errors.New("game is not in PLAYING state")
-    ErrNotYourTurn    = errors.New("it is not your turn")
-    ErrCardNotInHand  = errors.New("card is not in your hand")
-    ErrMustFollowSuit = errors.New("must follow the lead suit if able")
+	ErrWrongPhase     = errors.New("action not allowed in the current phase")
+	ErrNotYourTurn    = errors.New("it is not your turn")
+	ErrCardNotInHand  = errors.New("card is not in your hand")
+	ErrMustFollowSuit = errors.New("must follow the lead suit if able")
 )
 
-// PlayCard tenta executar a ação de jogar uma carta no estado atual da sala
-func PlayCard(room *models.GameRoom, playerID string, card models.Card) error {
-    // 1. State Check
-    if room.State != models.StatePlaying {
-        return ErrGameNotPlaying
-    }
+// rankHierarchy define a força absoluta de cada carta na Sueca.
+// Não se pode comparar por pontos: 2, 3, 4, 5 e 6 valem todos zero.
+var rankHierarchy = map[models.Rank]int{
+	models.Ace:   10,
+	models.Seven: 9,
+	models.King:  8,
+	models.Queen: 7,
+	models.Jack:  6,
+	models.Six:   5,
+	models.Five:  4,
+	models.Four:  3,
+	models.Three: 2,
+	models.Two:   1,
+}
 
-    // 2. Turn Check
-    currentPlayer := room.Players[room.CurrentTurnIndex]
-    if currentPlayer.ID != playerID {
-        return ErrNotYourTurn
-    }
+// PlayedCard é uma carta na mesa e o lugar de quem a jogou.
+type PlayedCard struct {
+	Seat int         `json:"seat"`
+	Card models.Card `json:"card"`
+}
 
-    // 3. Ownership Check
-    cardIndex := -1
-    for i, c := range currentPlayer.Hand {
-        if c.Suit == card.Suit && c.Rank == card.Rank {
-            cardIndex = i
-            break
-        }
-    }
+// canPlay verifica se a carta respeita a obrigação de assistir ao naipe.
+func canPlay(hand []models.Card, card models.Card, trick []PlayedCard) bool {
+	if len(trick) == 0 {
+		return true
+	}
+	lead := trick[0].Card.Suit
+	if card.Suit == lead {
+		return true
+	}
+	for _, c := range hand {
+		if c.Suit == lead {
+			return false
+		}
+	}
+	return true
+}
 
-    if cardIndex == -1 {
-        return ErrCardNotInHand
-    }
+// beats verifica se a carta a ganha à carta b, que está a ganhar a vaza.
+// Uma carta de outro naipe que não seja trunfo é um descarte e nunca ganha.
+func beats(a, b models.Card, trump models.Suit) bool {
+	if a.Suit == b.Suit {
+		return rankHierarchy[a.Rank] > rankHierarchy[b.Rank]
+	}
+	return a.Suit == trump
+}
 
-    // 4. Rule Check (Acompanhar Naipe)
-    if room.CurrentTrick.LeadSuit != "" {
-        // Verificar se o jogador tem cartas do naipe de saída na mão
-        hasLeadSuit := false
-        for _, c := range currentPlayer.Hand {
-            if c.Suit == room.CurrentTrick.LeadSuit {
-                hasLeadSuit = true
-                break
-            }
-        }
+// trickWinner devolve o lugar que está a ganhar a vaza (não pode estar vazia).
+func trickWinner(trick []PlayedCard, trump models.Suit) int {
+	best := trick[0]
+	for _, p := range trick[1:] {
+		if beats(p.Card, best.Card, trump) {
+			best = p
+		}
+	}
+	return best.Seat
+}
 
-        // Se ele tem o naipe, a carta que jogou TEM de ser desse naipe
-        if hasLeadSuit && card.Suit != room.CurrentTrick.LeadSuit {
-            return ErrMustFollowSuit
-        }
-    }
+func trickPoints(trick []PlayedCard) int {
+	total := 0
+	for _, p := range trick {
+		total += p.Card.Points
+	}
+	return total
+}
 
-    // --- SE CHEGÁMOS AQUI, A JOGADA É VÁLIDA --- (Mutar o Estado)
+// Valor da mão, em jogos, consoante os pontos da equipa vencedora.
+const (
+	totalPoints   = 120
+	doublePoints  = 91
+	gamesNormal   = 1
+	gamesDouble   = 2
+	gamesBandeira = 4
+)
 
-    // Remover a carta da mão do jogador
-    currentPlayer.Hand = append(currentPlayer.Hand[:cardIndex], currentPlayer.Hand[cardIndex+1:]...)
-    room.Players[room.CurrentTurnIndex] = currentPlayer
-
-    // Inicializar o mapa se for a primeira carta da vaza
-    if room.CurrentTrick.CardsPlayed == nil {
-        room.CurrentTrick.CardsPlayed = make(map[string]models.Card)
-    }
-
-    // Definir o LeadSuit se for a primeira carta jogada na vaza
-    if len(room.CurrentTrick.CardsPlayed) == 0 {
-        room.CurrentTrick.LeadSuit = card.Suit
-    }
-
-    // Adicionar a carta à vaza
-    room.CurrentTrick.CardsPlayed[playerID] = card
-
-    return nil
+// handValue devolve quantos jogos valem os pontos de uma equipa (0 se não ganhou).
+func handValue(points int) int {
+	switch {
+	case points == totalPoints:
+		return gamesBandeira
+	case points >= doublePoints:
+		return gamesDouble
+	case points > totalPoints/2:
+		return gamesNormal
+	default:
+		return 0
+	}
 }

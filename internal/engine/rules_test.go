@@ -1,121 +1,89 @@
 package engine
 
 import (
-    "sueca-online/internal/models"
-    "testing"
+	"testing"
+
+	"sueca-online/internal/models"
 )
 
-// setupTestRoom cria uma sala genérica no estado PLAYING para testarmos as jogadas
-func setupTestRoom() *models.GameRoom {
-    room := &models.GameRoom{
-        State:            models.StatePlaying,
-        CurrentTurnIndex: 0, // O Player 1 (índice 0) começa
-        CurrentTrick: models.Trick{
-            CardsPlayed: make(map[string]models.Card),
-        },
-        Players: [4]models.Player{
-            {ID: "p1", Hand: []models.Card{{Suit: models.Ouros, Rank: models.Ace, Points: 11}}},
-            {ID: "p2", Hand: []models.Card{{Suit: models.Copas, Rank: models.Ace, Points: 11}}},
-            {ID: "p3", Hand: []models.Card{{Suit: models.Espadas, Rank: models.Ace, Points: 11}}},
-            {ID: "p4", Hand: []models.Card{{Suit: models.Paus, Rank: models.Ace, Points: 11}}},
-        },
-    }
-    return room
+func card(suit models.Suit, rank models.Rank) models.Card {
+	for _, c := range NewDeck() {
+		if c.Is(suit, rank) {
+			return c
+		}
+	}
+	panic("carta inexistente")
 }
 
-// TestPlayOutOfTurn verifica se o jogador não pode jogar quando não é a sua vez
-func TestPlayOutOfTurn(t *testing.T) {
-    room := setupTestRoom()
-    
-    // O turno é do "p1" (índice 0), mas o "p2" tenta jogar
-    cardToPlay := models.Card{Suit: models.Copas, Rank: models.Ace, Points: 11}
-    err := PlayCard(room, "p2", cardToPlay)
-
-    if err != ErrNotYourTurn {
-        t.Fatalf("Esperava ErrNotYourTurn, obtive: %v", err)
-    }
+func trick(cards ...models.Card) []PlayedCard {
+	out := make([]PlayedCard, len(cards))
+	for i, c := range cards {
+		out[i] = PlayedCard{Seat: i, Card: c}
+	}
+	return out
 }
 
-// TestPlayCardNotInHand verifica se o jogador não pode jogar uma carta que não tem na mão
-func TestPlayCardNotInHand(t *testing.T) {
-    room := setupTestRoom()
-    
-    // O "p1" tem Ouros Ás, mas tenta jogar Paus Ás (carta que não tem)
-    cardToPlay := models.Card{Suit: models.Paus, Rank: models.Ace, Points: 11}
-    err := PlayCard(room, "p1", cardToPlay)
-
-    if err != ErrCardNotInHand {
-        t.Fatalf("Esperava ErrCardNotInHand, obtive: %v", err)
-    }
+func TestTrickWinner(t *testing.T) {
+	tests := []struct {
+		name  string
+		cards []PlayedCard
+		want  int
+	}{
+		{"o Ás ganha à manilha", trick(
+			card(models.Ouros, models.Seven), card(models.Ouros, models.Ace),
+			card(models.Ouros, models.King), card(models.Ouros, models.Two)), 1},
+		{"a manilha ganha ao Rei", trick(
+			card(models.Ouros, models.King), card(models.Ouros, models.Two),
+			card(models.Ouros, models.Seven), card(models.Ouros, models.Queen)), 2},
+		{"a Rainha ganha ao Valete", trick(
+			card(models.Ouros, models.Jack), card(models.Ouros, models.Two),
+			card(models.Ouros, models.Three), card(models.Ouros, models.Queen)), 3},
+		{"cartas sem pontos também têm hierarquia", trick(
+			card(models.Ouros, models.Five), card(models.Copas, models.Ace),
+			card(models.Ouros, models.Six), card(models.Espadas, models.King)), 2},
+		{"o trunfo mais baixo ganha ao Ás de saída", trick(
+			card(models.Ouros, models.Ace), card(models.Ouros, models.King),
+			card(models.Ouros, models.Seven), card(models.Paus, models.Two)), 3},
+		{"entre vários trunfos ganha o mais alto", trick(
+			card(models.Ouros, models.Ace), card(models.Paus, models.Two),
+			card(models.Paus, models.Seven), card(models.Ouros, models.King)), 2},
+		{"descartes nunca ganham", trick(
+			card(models.Ouros, models.Two), card(models.Copas, models.Ace),
+			card(models.Espadas, models.Ace), card(models.Copas, models.Seven)), 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := trickWinner(tt.cards, models.Paus); got != tt.want {
+				t.Fatalf("esperava o lugar %d, obteve %d", tt.want, got)
+			}
+		})
+	}
 }
 
-// TestValidPlay verifica se uma jogada válida é aceite e altera o estado corretamente
-func TestValidPlay(t *testing.T) {
-    room := setupTestRoom()
-    
-    cardToPlay := models.Card{Suit: models.Ouros, Rank: models.Ace, Points: 11}
-    err := PlayCard(room, "p1", cardToPlay)
+func TestCanPlayFollowSuit(t *testing.T) {
+	onTable := trick(card(models.Ouros, models.Ace))
+	hand := []models.Card{card(models.Ouros, models.Two), card(models.Paus, models.Ace)}
 
-    if err != nil {
-        t.Fatalf("Jogada deveria ser válida, mas obteve-se erro: %v", err)
-    }
-
-    // Verificar se a carta foi removida da mão do jogador
-    if len(room.Players[0].Hand) != 0 {
-        t.Fatal("A carta não foi removida da mão do jogador após jogada válida")
-    }
-
-    // Verificar se a carta foi adicionada à vaza atual
-    if len(room.CurrentTrick.CardsPlayed) != 1 {
-        t.Fatal("A carta não foi adicionada à vaza atual")
-    }
-
-    // Verificar se o naipe de saída (LeadSuit) foi definido
-    if room.CurrentTrick.LeadSuit != models.Ouros {
-        t.Fatalf("LeadSuit esperado Ouros, obtido %s", room.CurrentTrick.LeadSuit)
-    }
+	if canPlay(hand, hand[1], onTable) {
+		t.Fatal("quem tem o naipe de saída é obrigado a assistir")
+	}
+	if !canPlay(hand, hand[0], onTable) {
+		t.Fatal("assistir ao naipe tem de ser legal")
+	}
+	if !canPlay(hand[1:], hand[1], onTable) {
+		t.Fatal("quem não tem o naipe pode jogar o que quiser")
+	}
+	if !canPlay(hand, hand[1], nil) {
+		t.Fatal("quem sai pode jogar qualquer carta")
+	}
 }
 
-// TestMustFollowSuit verifica se o jogador é obrigado a acompanhar o naipe de saída
-func TestMustFollowSuit(t *testing.T) {
-    room := setupTestRoom()
-    
-    // Simular que o naipe de saída já foi definido por outro jogador (ex: Ouros)
-    room.CurrentTrick.LeadSuit = models.Ouros
-    
-    // O jogador 1 tem Ouros e Espadas na mão
-    room.Players[0].Hand = []models.Card{
-        {Suit: models.Ouros, Rank: models.Seven, Points: 10},
-        {Suit: models.Espadas, Rank: models.Ace, Points: 11},
-    }
-
-    // O jogador tenta jogar Espadas, mas tem Ouros na mão! (Deve falhar)
-    cardToPlay := models.Card{Suit: models.Espadas, Rank: models.Ace, Points: 11}
-    err := PlayCard(room, "p1", cardToPlay)
-
-    if err != ErrMustFollowSuit {
-        t.Fatalf("Esperava ErrMustFollowSuit, obtive: %v", err)
-    }
-}
-
-// TestCanDiscardIfNoSuit verifica se o jogador pode jogar outro naipe se não tiver o naipe de saída
-func TestCanDiscardIfNoSuit(t *testing.T) {
-    room := setupTestRoom()
-    
-    // Simular que o naipe de saída é Copas
-    room.CurrentTrick.LeadSuit = models.Copas
-    
-    // O jogador 1 NÃO tem Copas, tem Ouros e Espadas
-    room.Players[0].Hand = []models.Card{
-        {Suit: models.Ouros, Rank: models.Seven, Points: 10},
-        {Suit: models.Espadas, Rank: models.Ace, Points: 11},
-    }
-
-    // O jogador tenta jogar Espadas (descarte). Como não tem Copas, é válido!
-    cardToPlay := models.Card{Suit: models.Espadas, Rank: models.Ace, Points: 11}
-    err := PlayCard(room, "p1", cardToPlay)
-
-    if err != nil {
-        t.Fatalf("Jogada de descarte deveria ser válida, mas obteve-se erro: %v", err)
-    }
+func TestHandValue(t *testing.T) {
+	for points, want := range map[int]int{
+		0: 0, 59: 0, 60: 0, 61: 1, 90: 1, 91: 2, 118: 2, 120: 4,
+	} {
+		if got := handValue(points); got != want {
+			t.Errorf("%d pontos: esperava %d jogos, obteve %d", points, want, got)
+		}
+	}
 }

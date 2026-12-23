@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ecece6">
+  <meta property="og:title" content="Suecada no Café do Silvareira">
+  <meta property="og:description" content="Falta gente para a mesa. Escolhe um nome e senta-te, sem contas.">
+  <title>Suecada</title>
+  <link rel="icon" href="/img/icon.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/covered-by-your-grace.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/rammetto-one.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/js/main.js"></script>
+</head>
+<body>
+  <noscript><p class="noscript">A sueca precisa de JavaScript. No Tor Browser, usa o nível de segurança «Padrão» para este site.</p></noscript>
+
+  <main id="home" class="screen home" hidden>
+    <div class="poster">
+      <h1 aria-label="Há suecada no Café do Silvareira">
+        <span class="ha">Há</span>
+        <svg class="title" viewBox="0 0 600 128" aria-hidden="true">
+          <text x="300" y="104" text-anchor="middle" textLength="584" lengthAdjust="spacingAndGlyphs">Suecada</text>
+        </svg>
+        <span class="onde">no Café do Silvareira</span>
+      </h1>
+      <p id="home-lead" class="lead"></p>
+      <form id="join-form" autocomplete="off">
+        <p id="home-error" class="form-error" role="alert" hidden></p>
+        <label for="name">Como te chamas?</label>
+        <input id="name" name="name" maxlength="14" required autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="go">
+        <button id="join" class="btn primary big" type="submit">Jogar</button>
+        <button id="create" class="btn" type="button">Mesa só para amigos</button>
+      </form>
+      <p class="fineprint">Sem contas nem registos. No fim, a toalha vai para o lixo.
+        <button class="link" type="button" data-open="rules">Como se joga</button></p>
+    </div>
+    <div class="wall" aria-hidden="true">
+      <img class="scarf" src="/img/cachecol.svg" alt="">
+      <img class="calendar" src="/img/calendario.svg" alt="">
+      <p class="menu"><b>Diárias 5€</b>rojões<br>tripas<br>bifana no pão<br>francesinha<br>rissol com arroz<em>fiado só amanhã</em></p>
+    </div>
+    <div class="counter" aria-hidden="true">
+      <img src="/img/guardanapos.svg" alt=""><img class="santa" src="/img/santa.svg" alt=""><i id="busker" class="busker"></i><img src="/img/fino.svg" alt=""><img src="/img/fino.svg" alt=""><img src="/img/mini.svg" alt="">
+    </div>
+  </main>
+
+  <main id="lobby" class="screen lobby cloth" hidden>
+    <div class="words">
+      <button class="word" type="button" data-open="rules">regras</button>
+      <button class="word" type="button" data-leave>sair</button>
+    </div>
+    <p id="lobby-notice" class="notice" role="status" hidden></p>
+    <section class="places" aria-label="Lugares à mesa">
+      <h2 id="lobby-title" aria-live="polite"></h2>
+      <div id="chairs" class="chairs"></div>
+    </section>
+    <section id="invite" class="napkin" aria-label="Convidar amigos">
+      <h3>Passa este guardanapo aos amigos</h3>
+      <input id="link" readonly aria-label="Link da mesa">
+      <div class="invite-actions">
+        <button id="share" class="btn primary" type="button">Partilhar link</button>
+        <button id="copy" class="btn primary" type="button">Copiar link</button>
+      </div>
+      <label class="tick"><input id="open" type="checkbox"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 8L33 6L34 34L7 35L6 7"/><path class="on" pathLength="1" d="M11 20L19 29L38 3"/></svg>
+        <span><b>Deixar sentar desconhecidos</b><small id="open-hint"></small></span></label>
+      <p class="thanks" aria-hidden="true">Obrigado pela sua visita</p>
+    </section>
+  </main>
+
+  <main id="game" class="screen game cloth" hidden>
+    <header class="bar">
+      <div class="score" id="score"></div>
+      <div class="words">
+        <button id="mute" class="word" type="button">som</button>
+        <button class="word" type="button" data-open="rules">regras</button>
+        <button class="word" type="button" data-leave>sair</button>
+      </div>
+    </header>
+    <div class="table" id="table">
+      <div class="doodle" id="doodle" aria-hidden="true"></div>
+      <div class="trump" id="trump"></div>
+      <button id="last" class="word last" type="button">última vaza</button>
+      <div class="seat pos-2" data-pos="2"></div>
+      <div class="seat pos-3" data-pos="3"></div>
+      <div class="seat pos-1" data-pos="1"></div>
+      <div class="trick" id="trick"></div>
+      <div class="my-trump" id="my-trump" role="group" aria-label="O teu trunfo, virado na mesa"></div>
+    </div>
+    <div class="me">
+      <div class="seat pos-0" data-pos="0"></div>
+      <p id="status" class="status" aria-live="polite"></p>
+      <div class="emote-wrap">
+        <button id="emote-btn" class="word" type="button" aria-expanded="false">mandar boca</button>
+        <div id="emotes" class="emotes napkin" hidden></div>
+      </div>
+    </div>
+    <div class="hand" id="hand" role="group" aria-label="As tuas cartas"></div>
+    <div class="scrim" id="scrim" hidden></div>
+    <div class="panel" id="panel" role="dialog" aria-live="polite" hidden></div>
+  </main>
+
+  <div id="offline" class="offline" role="status" hidden>Sem ligação. A tentar voltar ao teu lugar…</div>
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <dialog id="rules" class="sheet">
+    <h2 tabindex="-1" autofocus>Como se joga</h2>
+    <p>Quatro jogadores, duas duplas. O teu parceiro está à tua frente. A tua dupla é a das <b class="us-text">caricas azuis</b> e a outra a das <b class="them-text">vermelhas</b>. Cada um recebe 10 cartas e ganha a mão a dupla que fizer mais de 60 dos 120 pontos.</p>
+    <table>
+      <caption>Da mais forte para a mais fraca, com os pontos por baixo. As que valem pontos são cheias e as que não valem nada são só contorno</caption>
+      <tr><th>A</th><th>7</th><th>K</th><th>Q</th><th>J</th><th>6 5 4 3 2</th></tr>
+      <tr><td>11</td><td>10</td><td>4</td><td>3</td><td>2</td><td>0</td></tr>
+    </table>
+    <ul>
+      <li>Quem dá vira a sua carta de trunfo na mesa e fica com 9 na mão. A carta continua a ser dele e joga-a quando quiser, como as outras.</li>
+      <li>Joga-se para a direita. Quem sai escolhe o naipe e os outros <b>têm de assistir</b>, se tiverem.</li>
+      <li>Se não tens o naipe, jogas o que quiseres: podes cortar com trunfo ou baldar-te.</li>
+      <li>Ganha a vaza o trunfo mais alto ou, sem trunfos, a carta mais alta do naipe de saída. Quem ganha sai a seguir.</li>
+      <li>A renúncia é impossível: o jogo não te deixa jogar uma carta ilegal.</li>
+    </ul>
+    <p><b>Mais de 60</b> vale 1 jogo, <b>91 ou mais</b> vale 2 e a <b>bandeira</b> (os 120) vale 4. Com 60 a 60 ninguém ganha e a mão seguinte vale mais um. A partida é à primeira dupla a fazer 4 jogos.</p>
+    <p>Tens 45 segundos por carta. Se deixares passar o tempo, joga-se por ti; à terceira perdes o lugar.</p>
+    <form method="dialog"><button class="btn primary">Fechar</button></form>
+  </dialog>
+
+  <dialog id="confirm-leave" class="sheet small">
+    <h2>Sair a meio?</h2>
+    <p>O jogo acaba para os quatro.</p>
+    <form method="dialog" class="row">
+      <button class="btn" value="stay">Ficar</button>
+      <button class="btn danger" value="leave">Sair</button>
+    </form>
+  </dialog>
+
+  <dialog id="last-trick" class="sheet small">
+    <h2>Última vaza</h2>
+    <div id="last-cards" class="last-cards"></div>
+    <form method="dialog"><button class="btn primary">Fechar</button></form>
+  </dialog>
+</body>
+</html>
